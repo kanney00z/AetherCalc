@@ -1,0 +1,6 @@
+{
+  "name": "AetherCalc",
+  "description": "เครื่องคิดเลขวิทยาศาสตร์และแปลงหน่วยดีไซน์ล้ำสมัย พร้อมเอฟเฟคแสงเสียงโต้ตอบและกราฟจำลองคลื่นคณิตศาสตร์แบบเรียลไทม์",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
