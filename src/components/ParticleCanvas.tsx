@@ -30,8 +30,9 @@ interface ParticleCanvasProps {
 }
 
 /**
- * On-demand Canvas overlay: only runs requestAnimationFrame while bursts are active,
- * consuming 0% CPU/GPU when idle.
+ * Lazy-allocated, on-demand Canvas overlay:
+ * - Zero canvas memory allocation until first burst
+ * - Zero RAF ticks when idle
  */
 export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasProps>(
   ({ enabled }, ref) => {
@@ -40,6 +41,7 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
     const wavesRef = useRef<Shockwave[]>([]);
     const reducedMotionRef = useRef(false);
     const startLoopRef = useRef<() => void>(() => {});
+    const sizedRef = useRef(false);
 
     useImperativeHandle(
       ref,
@@ -51,8 +53,8 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
           intensity: 'normal' | 'major' = 'normal'
         ) {
           if (!enabled || reducedMotionRef.current) return;
-          const count = intensity === 'major' ? 24 : 9;
-          const speedMult = intensity === 'major' ? 5.0 : 3.0;
+          const count = intensity === 'major' ? 22 : 8;
+          const speedMult = intensity === 'major' ? 4.8 : 2.9;
 
           for (let i = 0; i < count; i++) {
             const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
@@ -73,8 +75,8 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
             x: clientX,
             y: clientY,
             radius: 6,
-            maxRadius: intensity === 'major' ? 132 : 58,
-            alpha: intensity === 'major' ? 0.6 : 0.38,
+            maxRadius: intensity === 'major' ? 128 : 56,
+            alpha: intensity === 'major' ? 0.58 : 0.36,
             color,
           });
 
@@ -102,19 +104,25 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
       let height = window.innerHeight;
       let rafId = 0;
 
-      const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ensureSize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         width = window.innerWidth;
         height = window.innerHeight;
-        canvas.width = width * dpr;
-        canvas.height = height * dpr;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
         canvas.style.width = `${width}px`;
         canvas.style.height = `${height}px`;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sizedRef.current = true;
       };
 
-      resize();
-      window.addEventListener('resize', resize, { passive: true });
+      const onResize = () => {
+        if (sizedRef.current) {
+          ensureSize();
+        }
+      };
+
+      window.addEventListener('resize', onResize, { passive: true });
 
       const render = () => {
         ctx.clearRect(0, 0, width, height);
@@ -171,6 +179,9 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
       };
 
       startLoopRef.current = () => {
+        if (!sizedRef.current) {
+          ensureSize();
+        }
         if (!rafId) {
           rafId = requestAnimationFrame(render);
         }
@@ -178,7 +189,7 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
 
       return () => {
         if (rafId) cancelAnimationFrame(rafId);
-        window.removeEventListener('resize', resize);
+        window.removeEventListener('resize', onResize);
         mq.removeEventListener('change', handleMq);
       };
     }, [enabled]);
