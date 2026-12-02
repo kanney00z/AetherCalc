@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   Check,
   Copy,
@@ -11,6 +10,7 @@ import {
 import { ThemePalette } from '../utils/mathEngine';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { soundEngine } from '../utils/soundEngine';
+import { QrCodeSvg } from './QrCodeSvg';
 
 interface PWAInstallButtonProps {
   palette: ThemePalette;
@@ -19,36 +19,19 @@ interface PWAInstallButtonProps {
 export function PWAInstallButton({ palette }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
-  const [appQrUrl, setAppQrUrl] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const appUrl =
     typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
-    if (!showGuide || !appUrl) return;
-    let active = true;
-    QRCode.toDataURL(appUrl, {
-      width: 320,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#090D16', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (active) setAppQrUrl(url);
-      })
-      .catch(() => {});
-
+    if (!showGuide) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setShowGuide(false);
     };
     window.addEventListener('keydown', onKey);
-
-    return () => {
-      active = false;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [showGuide, appUrl]);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showGuide]);
 
   if (isInstalled) {
     return null;
@@ -96,7 +79,7 @@ export function PWAInstallButton({ palette }: PWAInstallButtonProps) {
           role="dialog"
           aria-modal="true"
           aria-label="วิธีติดตั้งแอปลงในมือถือ"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
           onClick={() => setShowGuide(false)}
         >
           <div
@@ -119,13 +102,12 @@ export function PWAInstallButton({ palette }: PWAInstallButtonProps) {
               ใช้งานแบบเต็มหน้าจอเหมือนแอปจริง และเปิดคิดเลขได้แม้ไม่มีอินเทอร์เน็ต
             </p>
 
-            {/* Quick scan QR to open on phone if currently on desktop */}
-            {!isIOS && appQrUrl && (
+            {!isIOS && appUrl && (
               <div className="mt-4 flex items-center gap-4 rounded-2xl border border-slate-800/80 bg-[#070B13] p-3.5">
                 <div className="shrink-0 rounded-xl bg-white p-1.5">
-                  <img
-                    src={appQrUrl}
-                    alt="QR Code เปิดแอปบนมือถือ"
+                  <QrCodeSvg
+                    value={appUrl}
+                    ariaLabel="QR Code เปิดแอปบนมือถือ"
                     className="h-24 w-24"
                   />
                 </div>

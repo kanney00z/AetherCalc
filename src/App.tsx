@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Check,
@@ -20,12 +19,21 @@ import {
 } from './utils/mathEngine';
 import { soundEngine, SoundKind } from './utils/soundEngine';
 import { ParticleCanvas, ParticleCanvasHandle } from './components/ParticleCanvas';
-import { HarmonicVisualizer } from './components/HarmonicVisualizer';
 import { HistoryItem, HistoryPanel } from './components/HistoryPanel';
 import { PromptPayPanel } from './components/PromptPayPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { UnitConverter } from './components/UnitConverter';
 import { useOnlineStatus } from './hooks/usePWAInstall';
+
+const HarmonicVisualizer = lazy(() =>
+  import('./components/HarmonicVisualizer').then((m) => ({
+    default: m.HarmonicVisualizer,
+  }))
+);
+const UnitConverter = lazy(() =>
+  import('./components/UnitConverter').then((m) => ({
+    default: m.UnitConverter,
+  }))
+);
 
 type CalcMode = 'standard' | 'scientific' | 'converter';
 
@@ -156,24 +164,37 @@ export default function App() {
     [palette.primaryHex]
   );
 
+  const tiltRafRef = useRef<number>(0);
+
   const handleChassisMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!fxEnabled || !chassisRef.current || !spotlightRef.current) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const rect = chassisRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    if (tiltRafRef.current) return;
 
-    spotlightRef.current.style.opacity = '1';
-    spotlightRef.current.style.background = `radial-gradient(460px circle at ${x}px ${y}px, ${palette.glowRgba}, transparent 65%)`;
+    tiltRafRef.current = requestAnimationFrame(() => {
+      tiltRafRef.current = 0;
+      if (!chassisRef.current || !spotlightRef.current) return;
+      const rect = chassisRef.current.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
 
-    // Subtle 3D optical tilt (±2.2 deg max)
-    const rx = ((y - rect.height / 2) / rect.height) * -3.5;
-    const ry = ((x - rect.width / 2) / rect.width) * 3.5;
-    chassisRef.current.style.transform = `perspective(1200px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      spotlightRef.current.style.opacity = '1';
+      spotlightRef.current.style.background = `radial-gradient(460px circle at ${x}px ${y}px, ${palette.glowRgba}, transparent 65%)`;
+
+      const rx = ((y - rect.height / 2) / rect.height) * -3.2;
+      const ry = ((x - rect.width / 2) / rect.width) * 3.2;
+      chassisRef.current.style.transform = `perspective(1200px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    });
   };
 
   const handleChassisMouseLeave = () => {
+    if (tiltRafRef.current) {
+      cancelAnimationFrame(tiltRafRef.current);
+      tiltRafRef.current = 0;
+    }
     if (spotlightRef.current) {
       spotlightRef.current.style.opacity = '0';
     }
@@ -569,13 +590,13 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#06080D] text-slate-100">
-      {/* Calibrated background optical grid + ambient radial glow */}
+      {/* Calibrated background optical grid + zero-blur ambient radial glow */}
       <div className="optical-grid-bg pointer-events-none fixed inset-0 z-0" aria-hidden="true" />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -top-48 left-1/2 z-0 h-[520px] w-[820px] -translate-x-1/2 rounded-full opacity-25 blur-[130px] transition-colors duration-500"
+        className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[440px] opacity-30 transition-opacity duration-500"
         style={{
-          background: `radial-gradient(circle, ${palette.primaryHex}, transparent 70%)`,
+          background: `radial-gradient(ellipse 65% 75% at 50% 0%, ${palette.glowRgba}, transparent 75%)`,
         }}
       />
 
@@ -741,7 +762,7 @@ export default function App() {
             ref={chassisRef}
             onMouseMove={handleChassisMouseMove}
             onMouseLeave={handleChassisMouseLeave}
-            className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-[#0B0F18]/90 p-4 shadow-2xl backdrop-blur-xl transition-transform duration-200 ease-out sm:p-6"
+            className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-[#0B0F18]/95 p-4 shadow-2xl transition-transform duration-200 ease-out sm:p-6"
           >
             {/* Dynamic cursor optical spotlight layer */}
             <div
@@ -761,12 +782,20 @@ export default function App() {
                       6 หมวดหมู่ · คำนวณทันที
                     </span>
                   </div>
-                  <UnitConverter
-                    palette={palette}
-                    onEmitFx={(x, y) =>
-                      particleRef.current?.emitBurst(x, y, palette.primaryHex, 'normal')
+                  <Suspense
+                    fallback={
+                      <div className="flex h-56 items-center justify-center text-xs text-slate-400">
+                        กำลังโหลดตัวแปลงหน่วย...
+                      </div>
                     }
-                  />
+                  >
+                    <UnitConverter
+                      palette={palette}
+                      onEmitFx={(x, y) =>
+                        particleRef.current?.emitBurst(x, y, palette.primaryHex, 'normal')
+                      }
+                    />
+                  </Suspense>
                 </div>
               ) : (
                 <>
@@ -837,12 +866,11 @@ export default function App() {
 
                     {/* Primary Animated Result Readout */}
                     <div className="mt-2 flex min-h-[56px] items-end justify-end overflow-hidden">
-                      <motion.div
+                      <div
                         key={justEvaluated ? `eval-${displayResult}` : 'typing'}
-                        initial={justEvaluated ? { opacity: 0.4, y: 8, scale: 0.96 } : false}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className="w-full truncate text-right font-mono-tabular text-4xl font-semibold tracking-tight text-white sm:text-5xl"
+                        className={`w-full truncate text-right font-mono-tabular text-4xl font-semibold tracking-tight text-white sm:text-5xl ${
+                          justEvaluated ? 'animate-result-pop' : ''
+                        }`}
                       >
                         {justEvaluated
                           ? displayResult
@@ -851,7 +879,7 @@ export default function App() {
                             : expression
                               ? expression
                               : '0'}
-                      </motion.div>
+                      </div>
                     </div>
 
                     {/* Live Preview or Explicit Error Line */}
@@ -872,37 +900,33 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Scientific Function Matrix (Expandable) */}
-                  <AnimatePresence initial={false}>
-                    {mode === 'scientific' && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <div className="mb-3 grid grid-cols-6 gap-2">
-                          {sciButtons.map((btn) => (
-                            <button
-                              key={btn.id}
-                              type="button"
-                              onClick={btn.onClick}
-                              className={`keycap-btn min-h-[42px] rounded-xl border font-mono-tabular text-xs font-medium transition-colors cursor-pointer sm:text-[13px] ${
-                                activeKeyId === btn.id ? 'is-pressed' : ''
-                              } ${
-                                btn.active
-                                  ? `${palette.borderClass} ${palette.softBgClass} ${palette.textClass}`
-                                  : 'border-slate-800/90 bg-slate-900/75 text-slate-300 hover:border-slate-700 hover:bg-slate-800/90 hover:text-white'
-                              }`}
-                            >
-                              {btn.label}
-                            </button>
-                          ))}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {/* Scientific Function Matrix (GPU CSS Grid Expandable) */}
+                  <div
+                    className={`sci-collapse ${mode === 'scientific' ? 'is-open' : ''}`}
+                    aria-hidden={mode !== 'scientific'}
+                  >
+                    <div className="sci-collapse-inner">
+                      <div className="mb-3 grid grid-cols-6 gap-2">
+                        {sciButtons.map((btn) => (
+                          <button
+                            key={btn.id}
+                            type="button"
+                            tabIndex={mode === 'scientific' ? 0 : -1}
+                            onClick={btn.onClick}
+                            className={`keycap-btn min-h-[42px] rounded-xl border font-mono-tabular text-xs font-medium transition-colors cursor-pointer sm:text-[13px] ${
+                              activeKeyId === btn.id ? 'is-pressed' : ''
+                            } ${
+                              btn.active
+                                ? `${palette.borderClass} ${palette.softBgClass} ${palette.textClass}`
+                                : 'border-slate-800/90 bg-slate-900/75 text-slate-300 hover:border-slate-700 hover:bg-slate-800/90 hover:text-white'
+                            }`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
 
                   {/* Memory & Backspace Row */}
                   <div className="mb-2.5 grid grid-cols-5 gap-2">
@@ -1077,9 +1101,9 @@ export default function App() {
 
         {/* Right Stage: PromptPay QR Payment / Harmonic Visualizer & History Tape */}
         <div ref={qrStageRef} className="space-y-6 lg:col-span-5">
-          <div className="rounded-2xl border border-slate-800/90 bg-[#0B0F18]/90 p-4 backdrop-blur-md">
+          <div className="rounded-2xl border border-slate-800/90 bg-[#0B0F18]/95 p-4">
             <div className="mb-3.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1 w-full">
+              <div className="flex w-full items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1124,14 +1148,22 @@ export default function App() {
                 }
               />
             ) : (
-              <HarmonicVisualizer
-                currentValue={activeNumericValue}
-                expression={expression}
-                angleUnit={angleUnit}
-                pulseKey={pulseKey}
-                palette={palette}
-                fxEnabled={fxEnabled}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex h-52 items-center justify-center text-xs text-slate-400">
+                    กำลังโหลดคลื่น & กราฟ...
+                  </div>
+                }
+              >
+                <HarmonicVisualizer
+                  currentValue={activeNumericValue}
+                  expression={expression}
+                  angleUnit={angleUnit}
+                  pulseKey={pulseKey}
+                  palette={palette}
+                  fxEnabled={fxEnabled}
+                />
+              </Suspense>
             )}
           </div>
 

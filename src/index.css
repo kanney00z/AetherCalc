@@ -21,33 +21,67 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision optical grid backdrop */
+/* Precision optical grid backdrop (pure CSS gradient, zero extra requests) */
 .optical-grid-bg {
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
   background-size: 36px 36px;
 }
 
-/* Keycap light-sweep sheen on hover */
+/* Lightweight GPU-only animations */
 @keyframes keySweep {
   0% {
-    transform: translateX(-120%) skewX(-18deg);
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
   }
   100% {
-    transform: translateX(220%) skewX(-18deg);
+    transform: translate3d(220%, 0, 0) skewX(-18deg);
   }
+}
+
+@keyframes resultPop {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-result-pop {
+  animation: resultPop 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Smooth GPU-friendly accordion without JS animation library overhead */
+.sci-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms ease;
+}
+
+.sci-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sci-collapse-inner {
+  overflow: hidden;
 }
 
 .keycap-btn {
   position: relative;
   overflow: hidden;
-  transform-style: preserve-3d;
+  contain: layout style paint;
+  transform: translate3d(0, 0, 0);
   transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 150ms ease,
-    border-color 150ms ease,
-    box-shadow 180ms ease;
+    transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .keycap-btn::after {
@@ -58,23 +92,22 @@
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.08),
     transparent
   );
-  transform: translateX(-140%) skewX(-18deg);
+  transform: translate3d(-140%, 0, 0) skewX(-18deg);
   pointer-events: none;
 }
 
 .keycap-btn:hover::after {
-  animation: keySweep 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: keySweep 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .keycap-btn:active,
 .keycap-btn.is-pressed {
-  transform: scale(0.94) translateY(1px);
+  transform: scale(0.94) translate3d(0, 1px, 0);
 }
 
-/* Subtle custom scrollbar for history and expressions */
 .custom-scrollbar::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -96,11 +129,11 @@
 @keyframes scanSweep {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
     opacity: 0.25;
   }
   50% {
-    transform: translateY(188px);
+    transform: translate3d(0, 188px, 0);
     opacity: 0.85;
   }
 }
@@ -109,7 +142,10 @@
   .keycap-btn:hover::after {
     animation: none;
   }
-  .keycap-btn {
+  .keycap-btn,
+  .sci-collapse,
+  .animate-result-pop {
     transition: none;
+    animation: none;
   }
 }

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   Check,
   Download,
@@ -14,6 +13,7 @@ import {
   parsePromptPayId,
 } from '../utils/promptpay';
 import { soundEngine } from '../utils/soundEngine';
+import { drawQrToCanvas, QrCodeSvg } from './QrCodeSvg';
 
 const STORAGE_PP_ID = 'aethercalc_promptpay_id_v1';
 const STORAGE_PP_NAME = 'aethercalc_promptpay_name_v1';
@@ -62,7 +62,6 @@ export function PromptPayPanel({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [includeVat, setIncludeVat] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [isFullscreenScan, setIsFullscreenScan] = useState(false);
   const prevTriggerRef = useRef(openModalTrigger);
 
@@ -106,34 +105,6 @@ export function PromptPayPanel({
     }
   }, [parsedId, payableAmount]);
 
-  useEffect(() => {
-    let active = true;
-    if (!payload) {
-      setQrDataUrl('');
-      return;
-    }
-
-    QRCode.toDataURL(payload, {
-      width: 560,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#090D16',
-        light: '#FFFFFF',
-      },
-    })
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl('');
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [payload]);
-
   const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
     const check = parsePromptPayId(draftId);
@@ -153,12 +124,11 @@ export function PromptPayPanel({
     setIsEditing(false);
   };
 
-  const handleDownloadQr = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (!qrDataUrl) return;
+  const handleDownloadQr = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!payload) return;
     soundEngine.play('function');
     onEmitFx(e.clientX, e.clientY);
 
-    // Composite a clean receipt-ready PNG card with shop name and THB amount
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 820;
@@ -168,7 +138,6 @@ export function PromptPayPanel({
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Header band
     ctx.fillStyle = '#0B1220';
     ctx.fillRect(0, 0, canvas.width, 112);
 
@@ -181,32 +150,28 @@ export function PromptPayPanel({
     ctx.font = '20px sans-serif';
     ctx.fillText(shopName || parsedId.formatted, canvas.width / 2, 88);
 
-    const img = new Image();
-    img.onload = () => {
-      ctx.drawImage(img, 80, 144, 480, 480);
+    drawQrToCanvas(ctx, payload, 80, 144, 480);
 
-      ctx.fillStyle = '#0F172A';
-      ctx.font = 'bold 46px monospace';
-      ctx.textAlign = 'center';
-      const amountLabel =
-        payableAmount > 0
-          ? `฿ ${payableAmount.toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`
-          : 'สแกนเพื่อกรอกยอดเงิน';
-      ctx.fillText(amountLabel, canvas.width / 2, 692);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 46px monospace';
+    ctx.textAlign = 'center';
+    const amountLabel =
+      payableAmount > 0
+        ? `฿ ${payableAmount.toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`
+        : 'สแกนเพื่อกรอกยอดเงิน';
+    ctx.fillText(amountLabel, canvas.width / 2, 692);
 
-      ctx.fillStyle = '#64748B';
-      ctx.font = '20px monospace';
-      ctx.fillText(`PromptPay: ${parsedId.formatted}`, canvas.width / 2, 742);
+    ctx.fillStyle = '#64748B';
+    ctx.font = '20px monospace';
+    ctx.fillText(`PromptPay: ${parsedId.formatted}`, canvas.width / 2, 742);
 
-      const link = document.createElement('a');
-      link.download = `promptpay-${payableAmount > 0 ? payableAmount.toFixed(2) : 'qr'}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-    };
-    img.src = qrDataUrl;
+    const link = document.createElement('a');
+    link.download = `promptpay-${payableAmount > 0 ? payableAmount.toFixed(2) : 'qr'}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
   };
 
   if (isEditing || !parsedId.valid) {
@@ -299,7 +264,6 @@ export function PromptPayPanel({
   return (
     <>
       <div className="space-y-3.5">
-        {/* Merchant & Amount Summary Bar */}
         <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#070B13] px-3.5 py-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -350,30 +314,27 @@ export function PromptPayPanel({
           </div>
         </div>
 
-        {/* High-contrast Scan-Ready QR Frame */}
         <div className="relative flex flex-col items-center justify-center rounded-2xl border border-slate-800/90 bg-[#070B13] p-4">
-          {qrDataUrl ? (
+          {payload ? (
             <div className="relative rounded-2xl bg-white p-3 shadow-lg">
-              <img
-                src={qrDataUrl}
-                alt={`PromptPay QR Code ยอด ${payableAmount.toFixed(2)} บาท`}
+              <QrCodeSvg
+                value={payload}
+                ariaLabel={`PromptPay QR Code ยอด ${payableAmount.toFixed(2)} บาท`}
                 className="h-48 w-48 select-none sm:h-52 sm:w-52"
               />
-              {/* Subtle futuristic optical scan line when FX enabled */}
               {fxEnabled && (
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-3 top-3 h-0.5 animate-[scanSweep_2.6s_ease-in-out_infinite] opacity-70"
                   style={{
                     background: `linear-gradient(90deg, transparent, ${palette.primaryHex}, transparent)`,
-                    boxShadow: `0 0 10px ${palette.primaryHex}`,
                   }}
                 />
               )}
             </div>
           ) : (
             <div className="flex h-52 w-52 items-center justify-center rounded-2xl border border-dashed border-slate-800 text-xs text-slate-500">
-              กำลังสร้าง QR Code...
+              ไม่สามารถสร้าง QR Code ได้
             </div>
           )}
 
@@ -408,13 +369,12 @@ export function PromptPayPanel({
         </div>
       </div>
 
-      {/* Customer Counter Fullscreen Scan Modal */}
-      {isFullscreenScan && qrDataUrl && (
+      {isFullscreenScan && payload && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="หน้าจอสแกนชำระเงินพร้อมเพย์"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
           onClick={() => setIsFullscreenScan(false)}
         >
           <div
@@ -438,9 +398,9 @@ export function PromptPayPanel({
             </p>
 
             <div className="mx-auto my-5 inline-block rounded-2xl bg-white p-4 shadow-xl">
-              <img
-                src={qrDataUrl}
-                alt="PromptPay Fullscreen QR"
+              <QrCodeSvg
+                value={payload}
+                ariaLabel="PromptPay Fullscreen QR"
                 className="h-64 w-64 select-none"
               />
             </div>

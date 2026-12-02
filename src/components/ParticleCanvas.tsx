@@ -24,59 +24,65 @@ interface Shockwave {
   color: string;
 }
 
-interface AmbientDust {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  alpha: number;
-}
-
 interface ParticleCanvasProps {
   enabled: boolean;
-  accentColor: string;
+  accentColor?: string;
 }
 
+/**
+ * On-demand Canvas overlay: only runs requestAnimationFrame while bursts are active,
+ * consuming 0% CPU/GPU when idle.
+ */
 export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasProps>(
-  ({ enabled, accentColor }, ref) => {
+  ({ enabled }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const particlesRef = useRef<Particle[]>([]);
     const wavesRef = useRef<Shockwave[]>([]);
-    const dustRef = useRef<AmbientDust[]>([]);
     const reducedMotionRef = useRef(false);
+    const startLoopRef = useRef<() => void>(() => {});
 
-    useImperativeHandle(ref, () => ({
-      emitBurst(clientX: number, clientY: number, color: string, intensity: 'normal' | 'major' = 'normal') {
-        if (!enabled || reducedMotionRef.current) return;
-        const count = intensity === 'major' ? 28 : 11;
-        const speedMult = intensity === 'major' ? 5.2 : 3.2;
+    useImperativeHandle(
+      ref,
+      () => ({
+        emitBurst(
+          clientX: number,
+          clientY: number,
+          color: string,
+          intensity: 'normal' | 'major' = 'normal'
+        ) {
+          if (!enabled || reducedMotionRef.current) return;
+          const count = intensity === 'major' ? 24 : 9;
+          const speedMult = intensity === 'major' ? 5.0 : 3.0;
 
-        for (let i = 0; i < count; i++) {
-          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-          const speed = (0.45 + Math.random() * 0.9) * speedMult;
-          particlesRef.current.push({
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+            const speed = (0.45 + Math.random() * 0.85) * speedMult;
+            particlesRef.current.push({
+              x: clientX,
+              y: clientY,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              radius: intensity === 'major' ? 1.5 + Math.random() * 2.0 : 1.1 + Math.random() * 1.4,
+              alpha: 0.95,
+              decay: intensity === 'major' ? 0.024 + Math.random() * 0.015 : 0.036 + Math.random() * 0.02,
+              color,
+            });
+          }
+
+          wavesRef.current.push({
             x: clientX,
             y: clientY,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            radius: intensity === 'major' ? 1.6 + Math.random() * 2.2 : 1.1 + Math.random() * 1.5,
-            alpha: 0.95,
-            decay: intensity === 'major' ? 0.02 + Math.random() * 0.015 : 0.032 + Math.random() * 0.02,
+            radius: 6,
+            maxRadius: intensity === 'major' ? 132 : 58,
+            alpha: intensity === 'major' ? 0.6 : 0.38,
             color,
           });
-        }
 
-        wavesRef.current.push({
-          x: clientX,
-          y: clientY,
-          radius: 6,
-          maxRadius: intensity === 'major' ? 140 : 64,
-          alpha: intensity === 'major' ? 0.65 : 0.42,
-          color,
-        });
-      },
-    }), [enabled]);
+          startLoopRef.current();
+        },
+      }),
+      [enabled]
+    );
 
     useEffect(() => {
       const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -94,6 +100,7 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
 
       let width = window.innerWidth;
       let height = window.innerHeight;
+      let rafId = 0;
 
       const resize = () => {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -107,43 +114,16 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
       };
 
       resize();
-      window.addEventListener('resize', resize);
+      window.addEventListener('resize', resize, { passive: true });
 
-      // Initialize subtle ambient orbital dust
-      dustRef.current = Array.from({ length: 28 }, () => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.22,
-        vy: -0.1 - Math.random() * 0.22,
-        size: 0.8 + Math.random() * 1.4,
-        alpha: 0.12 + Math.random() * 0.22,
-      }));
-
-      let rafId = 0;
       const render = () => {
         ctx.clearRect(0, 0, width, height);
 
         if (enabled && !reducedMotionRef.current) {
-          // Draw ambient dust
-          for (const d of dustRef.current) {
-            d.x += d.vx;
-            d.y += d.vy;
-            if (d.y < -10) d.y = height + 10;
-            if (d.x < -10) d.x = width + 10;
-            if (d.x > width + 10) d.x = -10;
-
-            ctx.beginPath();
-            ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
-            ctx.fillStyle = accentColor;
-            ctx.globalAlpha = d.alpha;
-            ctx.fill();
-          }
-
-          // Draw shockwave rings
           for (let i = wavesRef.current.length - 1; i >= 0; i--) {
             const w = wavesRef.current[i];
-            w.radius += (w.maxRadius - w.radius) * 0.14;
-            w.alpha *= 0.91;
+            w.radius += (w.maxRadius - w.radius) * 0.16;
+            w.alpha *= 0.9;
 
             ctx.beginPath();
             ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
@@ -152,18 +132,17 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
             ctx.globalAlpha = w.alpha;
             ctx.stroke();
 
-            if (w.alpha < 0.02) {
+            if (w.alpha < 0.025) {
               wavesRef.current.splice(i, 1);
             }
           }
 
-          // Draw optical sparks
           for (let i = particlesRef.current.length - 1; i >= 0; i--) {
             const p = particlesRef.current[i];
             p.x += p.vx;
             p.y += p.vy;
-            p.vx *= 0.94;
-            p.vy *= 0.94;
+            p.vx *= 0.93;
+            p.vy *= 0.93;
             p.alpha -= p.decay;
 
             if (p.alpha <= 0) {
@@ -179,19 +158,30 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
           }
 
           ctx.globalAlpha = 1;
+        } else {
+          particlesRef.current.length = 0;
+          wavesRef.current.length = 0;
         }
 
-        rafId = requestAnimationFrame(render);
+        if (particlesRef.current.length > 0 || wavesRef.current.length > 0) {
+          rafId = requestAnimationFrame(render);
+        } else {
+          rafId = 0;
+        }
       };
 
-      rafId = requestAnimationFrame(render);
+      startLoopRef.current = () => {
+        if (!rafId) {
+          rafId = requestAnimationFrame(render);
+        }
+      };
 
       return () => {
-        cancelAnimationFrame(rafId);
+        if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener('resize', resize);
         mq.removeEventListener('change', handleMq);
       };
-    }, [enabled, accentColor]);
+    }, [enabled]);
 
     return (
       <canvas

@@ -28,7 +28,7 @@ export function HistoryPanel({ items, onSelect, onClear, palette }: HistoryPanel
   };
 
   return (
-    <section className="flex flex-col rounded-2xl border border-slate-800/90 bg-[#0B0F18]/90 p-4 backdrop-blur-md">
+    <section className="flex flex-col rounded-2xl border border-slate-800/90 bg-[#0B0F18]/95 p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-slate-400" />

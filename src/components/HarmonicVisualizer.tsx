@@ -146,12 +146,14 @@ export function HarmonicVisualizer({
           else ctx.lineTo(px, y);
         }
         ctx.strokeStyle = palette.primaryHex;
+        if (fxEnabled) {
+          ctx.globalAlpha = 0.16;
+          ctx.lineWidth = 6;
+          ctx.stroke();
+        }
         ctx.globalAlpha = 0.95;
-        ctx.lineWidth = 2.2;
-        ctx.shadowColor = palette.primaryHex;
-        ctx.shadowBlur = fxEnabled ? 14 : 0;
+        ctx.lineWidth = 2.1;
         ctx.stroke();
-        ctx.shadowBlur = 0;
         ctx.globalAlpha = 1;
       } else {
         // Mathematical f(x) Graph Plotter: x in [-8, 8], y in [-5, 5]
@@ -164,7 +166,7 @@ export function HarmonicVisualizer({
         let penDown = false;
         let prevPy = 0;
 
-        for (let px = 0; px <= w; px += 1.5) {
+        for (let px = 0; px <= w; px += 2) {
           const xVal = xMin + (px / w) * (xMax - xMin);
           try {
             const yVal = evaluateExpression(graphExpr, 'RAD', currentValue, xVal);
@@ -189,11 +191,15 @@ export function HarmonicVisualizer({
         }
 
         ctx.strokeStyle = palette.primaryHex;
-        ctx.lineWidth = 2.2;
-        ctx.shadowColor = palette.primaryHex;
-        ctx.shadowBlur = fxEnabled ? 12 : 0;
+        if (fxEnabled) {
+          ctx.globalAlpha = 0.16;
+          ctx.lineWidth = 6;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 2.1;
         ctx.stroke();
-        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
 
         // Crosshair probe on hover
         if (hoverCoord) {
